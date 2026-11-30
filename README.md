@@ -26,7 +26,7 @@ Simple-RPC 是基于 Spring Boot 和 RabbitMQ 的轻量级 Java RPC 框架。服
 <dependency>
     <groupId>vip.toby.rpc</groupId>
     <artifactId>simple-rpc</artifactId>
-    <version>3.5.0</version>
+    <version>3.6.0</version>
 </dependency>
 ```
 
@@ -124,6 +124,12 @@ final int sum = calculatorClient.add(dto).getIntResult(0); // 7
 
 相同键映射到同一分区，不同键也可能映射到同一分区。主队列按 `threadNum` 并发消费；每个分区队列使用单线程，并启用 RabbitMQ 的 `x-single-active-consumer`。顺序指**同一队列的入队顺序**，不是所有分区的全局顺序；对延迟消息，也不是客户端的发送顺序。
 
+## 服务端虚拟线程
+
+从 Simple-RPC 3.6.0 起，消费端跟随 Spring Boot 全局开关；如果应用已经启用虚拟线程，升级后 RPC 消费者也会随之切换。在 Java 21+ 上设置 `spring.threads.virtual.enabled=true` 后，`@RpcServer` 的 RabbitMQ 消费者使用虚拟线程；未配置或设为 `false` 时保留原执行器。切换的是消费者线程，不是为每条消息另起线程：主队列仍按 `threadNum` 并发，分区队列仍由单个活跃消费者顺序处理，回包和手动 ACK 逻辑不变。同步 RPC 客户端仍在调用方线程等待回包。
+
+虚拟线程是守护线程。对没有 Web 服务器的常驻消费者，建议在**应用侧**设置 `spring.main.keep-alive=true`；Simple-RPC 不修改该配置。
+
 ## 测试与示例
 
 | 命令 | 验证范围 |
@@ -135,7 +141,7 @@ final int sum = calculatorClient.add(dto).getIntResult(0); // 7
 
 [GitHub Actions](.github/workflows/test.yml) 在推送代码或提交 PR 时并行运行两项检查：
 
-- **JVM tests**：使用 JDK 21 运行单元测试和 RabbitMQ 集成测试。
+- **JVM tests**：使用 JDK 21 分别在平台线程和虚拟线程模式下运行单元测试和 RabbitMQ 集成测试，并在真实 RPC 业务方法中检查线程类型。
 - **Native interop**：在 Linux 上使用 GraalVM 构建原生客户端和服务端，通过 RabbitMQ 验证同步回显和服务端参数校验。详见[原生测试说明](src/test/native/README.md)。
 
 - [端到端用例](src/test/java/vip/toby/demo/DemoIT.java)：查看真实调用及预期结果。
