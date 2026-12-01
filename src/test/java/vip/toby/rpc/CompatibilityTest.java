@@ -32,7 +32,15 @@ class CompatibilityTest {
 
     @Test void configurationFallbacksAndOverrides() {
         var properties = new RpcProperties();
+        assertEquals(0.6, properties.getClientSlowCallTimePercent());
+        assertEquals(0.6, properties.getServerSlowCallTimePercent());
         assertEquals("true", properties.getValidatorFailFast());
+        properties.setValidatorFailFast(" \t");
+        assertEquals("true", properties.getValidatorFailFast());
+        properties.setValidatorFailFast(" false ");
+        assertEquals(" false ", properties.getValidatorFailFast());
+        properties.setClientSlowCallTimePercent(Double.NaN);
+        assertTrue(Double.isNaN(properties.getClientSlowCallTimePercent()));
         properties.setServerSlowCallTimePercent(0.0);
         properties.setClientSlowCallTimePercent(1.0);
         assertEquals(0.6, properties.getServerSlowCallTimePercent());

@@ -26,7 +26,7 @@ Simple-RPC 是基于 Spring Boot 和 RabbitMQ 的轻量级 Java RPC 框架。服
 <dependency>
     <groupId>vip.toby.rpc</groupId>
     <artifactId>simple-rpc</artifactId>
-    <version>3.6.1</version>
+    <version>3.6.2</version>
 </dependency>
 ```
 
@@ -110,6 +110,20 @@ final int sum = calculatorClient.add(dto).getIntResult(0); // 7
 
 `getIntResult(0)` 直接读取整数结果；没有数值结果时返回默认值 `0`。如果业务需要区分「结果为 0」和「调用失败」，保留 `RpcResult` 查看状态和错误明细；对象结果可用 `getResult(类型.class)` 读取。
 
+## 应用配置
+
+`application.yml` 中的 `simple-rpc` 配置项及默认值：
+
+```yaml
+simple-rpc:
+  client-slow-call-time-percent: 0.6 # 客户端慢调用日志阈值：replyTimeout 的 60%
+  server-slow-call-time-percent: 0.6 # 服务端慢调用日志阈值：xMessageTTL 的 60%
+  validator-fail-fast: "true"        # 参数校验遇到首个错误时返回
+  server-sync-prefetch: 1            # 每个同步消费者的预取数
+  server-async-prefetch: 250         # 每个异步消费者的预取数
+  server-delay-prefetch: 250         # 每个延迟消费者的预取数
+```
+
 ## 分区路由
 
 如果同一订单的事件需要按入队顺序处理，可以在异步客户端方法上指定 `@RpcClientMethod(partitionKey = "orderId")`。客户端和服务端的 `partitionNum` 必须相同，且至少为 `2`；分区键必须是请求体中存在且非空的字段。
@@ -126,26 +140,20 @@ final int sum = calculatorClient.add(dto).getIntResult(0); // 7
 
 ## 服务端预取数量
 
-从 3.6.1 起，`@RpcServer` 按调用类型设置每个消费者最多可持有的待确认消息数：
+`prefetch` 指每个消费者最多持有的待确认消息数，范围为 `1` 到 `65535`。主队列和分区队列均按以下优先级取值：**注解显式值 > 当前应用对应类型的配置 > 框架默认值**。
 
-- `SYNC`：默认 `1`（3.6.0 为 `250`）。每个消费者确认当前请求后再领取下一条，让等待中的请求尽量留在队列里，由队列 TTL 控制投递前的有效期。
-- `ASYNC`、`DELAY`：默认 `250`，与 Spring AMQP 监听容器的默认预取数量一致；分区队列同样使用 `250`。
+### 同步 RPC 的超时与预取
 
-显式设置 `prefetch`（`1` 到 `65535`）会覆盖同一注解下所有主队列和分区队列的默认值。例如，`@RpcServer(name = "topic", prefetch = 250)` 可保留同步服务升级前的预取行为。消费者并发数仍由 `threadNum` 控制，平台线程和虚拟线程均适用。
+| 符号 | 含义 |
+| --- | --- |
+| `T` | 请求在队列中等待投递的期限（`xMessageTTL`，默认 `1500 ms`） |
+| `R` | 客户端等待回包的期限（`replyTimeout`，默认 `3000 ms`） |
+| `P` | 每个消费者的预取数（`prefetch`） |
+| `t` | 单条请求的处理耗时 |
 
-### 同步 RPC 的超时预算
+**推荐 `R = 2T`**：一份 `T` 用于队列等待，另一份用于投递后的处理和回包。单条耗时稳定时，按 `P × t + 调度与传输余量 ≤ T` 选择预取数。
 
-**推荐配置：`replyTimeout = 2 × xMessageTTL`。** 两项参数独立配置，默认分别为 `3000 ms` 和 `1500 ms`。前者是客户端等待回包的期限，后者是请求在 RabbitMQ 队列中等待投递的期限。
-
-设队列 TTL 为 `T`，客户端回包超时为 `R`，请求在队列中的实际等待时间为 `w`，业务执行时间为 `t`。在同步默认 `prefetch=1`、忽略网络传输和线程调度开销的模型下，已投递请求满足 `w < T`，按时回包的条件是 `w + t < R`。若为业务执行预留一个 `T`，则：
-
-```text
-w < T，t ≤ T  ⇒  w + t < 2T = R
-```
-
-以默认值为例，请求即使接近 `1500 ms` 才被投递，仍有约 `1500 ms` 用于执行和回包。持续过载时，超过排队预算的请求在投递前过期，消费者可将处理能力用于仍有机会按时完成的请求。
-
-该配比是预算模型，不是业务执行时限。实际选值时，应在排队预算之外计入业务执行、调度和网络传输的耗时；提高 `prefetch` 还需计入投递后在消费者本地的排队时间。队列 TTL 只在投递前生效，客户端停止等待也不会取消已投递的请求。
+**业务配置示例：** 使用默认超时、单条耗时稳定在 `50 ms` 时，推荐 `simple-rpc.server-sync-prefetch: 20`。满窗处理约需 `1000 ms`，余下 `500 ms` 用于调度和回包。
 
 ## 服务端虚拟线程
 
