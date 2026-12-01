@@ -27,7 +27,6 @@ import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.stereotype.Component;
 import vip.toby.rpc.annotation.RpcServer;
 import vip.toby.rpc.entity.RpcType;
-import vip.toby.rpc.properties.RpcProperties;
 import vip.toby.rpc.util.RpcUtil;
 
 import javax.annotation.Nonnull;
@@ -63,7 +62,6 @@ public class RpcServerPostProcessor implements BeanPostProcessor {
     private AbstractExchange asyncDirectExchange;
     private AbstractExchange delayDirectExchange;
     private Validator validator;
-    private RpcProperties rpcProperties;
 
     @Override
     public Object postProcessBeforeInitialization(
@@ -91,34 +89,26 @@ public class RpcServerPostProcessor implements BeanPostProcessor {
         final String rpcValue = rpcServer.name();
         for (RpcType rpcType : rpcServer.type()) {
             final String rpcName = RpcUtil.getRpcName(rpcType, rpcValue);
-            final int prefetch = rpcServer.prefetch() != RpcServer.AUTO_PREFETCH ? rpcServer.prefetch() : switch (rpcType) {
-                case SYNC -> getRpcProperties().getServerSyncPrefetch();
-                case ASYNC -> getRpcProperties().getServerAsyncPrefetch();
-                case DELAY -> getRpcProperties().getServerDelayPrefetch();
-            };
-            if (prefetch < 1 || prefetch > 65535) {
-                throw new IllegalArgumentException(rpcName + ": prefetch 必须为 1 到 65535，实际为 " + prefetch);
-            }
             switch (rpcType) {
                 case SYNC -> {
                     final Map<String, Object> params = new HashMap<>(1);
                     params.put("x-message-ttl", rpcServer.xMessageTTL());
-                    final RpcServerHandler syncServerHandler = rpcServerHandler(rpcName, rpcType, rpcServerBean, getValidator(), getRpcProperties(), rpcServer.xMessageTTL(), rpcServerHandlerInterceptor);
+                    final RpcServerHandler syncServerHandler = rpcServerHandler(rpcName, rpcType, rpcServerBean, getValidator(), rpcServer.xMessageTTL(), rpcServerHandlerInterceptor);
                     final Queue syncQueue = queue(rpcName, rpcType, true, params);
                     binding(rpcName, rpcType, syncQueue);
-                    messageListenerContainer(rpcName, syncQueue, syncServerHandler, rpcServer.threadNum(), prefetch);
+                    messageListenerContainer(rpcName, syncQueue, syncServerHandler, rpcServer.threadNum()).setPrefetchCount(1);
                 }
                 case ASYNC, DELAY -> {
                     final int partitionNum = rpcServer.partitionNum();
-                    final RpcServerHandler asyncServerHandler = rpcServerHandler(rpcName, rpcType, rpcServerBean, getValidator(), getRpcProperties(), 0, rpcServerHandlerInterceptor);
+                    final RpcServerHandler asyncServerHandler = rpcServerHandler(rpcName, rpcType, rpcServerBean, getValidator(), 0, rpcServerHandlerInterceptor);
                     final Queue asyncQueue = queue(rpcName, rpcType, false, null);
                     binding(rpcName, rpcType, asyncQueue);
-                    messageListenerContainer(rpcName, asyncQueue, asyncServerHandler, rpcServer.threadNum(), prefetch);
+                    messageListenerContainer(rpcName, asyncQueue, asyncServerHandler, rpcServer.threadNum());
                     if (RpcUtil.partitionEnabled(partitionNum)) {
                         for (int partition = 0; partition < partitionNum; partition++) {
                             final Queue partitionQueue = queue(RpcUtil.getPartitionRoutingKey(rpcName, partition), rpcType, false, null, true);
                             binding(partitionQueue.getName(), rpcType, partitionQueue);
-                            messageListenerContainer(partitionQueue.getName(), partitionQueue, asyncServerHandler, 1, prefetch);
+                            messageListenerContainer(partitionQueue.getName(), partitionQueue, asyncServerHandler, 1);
                         }
                     }
                 }
@@ -158,29 +148,27 @@ public class RpcServerPostProcessor implements BeanPostProcessor {
             RpcType rpcType,
             Object rpcServerBean,
             Validator validator,
-            RpcProperties rpcProperties,
             int xMessageTTL,
             RpcServerHandlerInterceptor rpcServerHandlerInterceptor
     ) {
-        return registerBean(this.applicationContext, "RpcServerHandler-" + rpcName, RpcServerHandler.class, rpcServerBean, rpcName, rpcType, validator, rpcProperties, xMessageTTL, rpcServerHandlerInterceptor);
+        return registerBean(this.applicationContext, "RpcServerHandler-" + rpcName, RpcServerHandler.class, rpcServerBean, rpcName, rpcType, validator, xMessageTTL, rpcServerHandlerInterceptor);
     }
 
     /**
      * 实例化 SimpleMessageListenerContainer
      */
-    private void messageListenerContainer(
+    private SimpleMessageListenerContainer messageListenerContainer(
             String rpcName,
             Queue queue,
             RpcServerHandler rpcServerHandler,
-            int threadNum,
-            int prefetch
+            int threadNum
     ) {
         final SimpleMessageListenerContainer messageListenerContainer = registerBean(this.applicationContext, "MessageListenerContainer-" + rpcName, SimpleMessageListenerContainer.class, this.connectionFactory);
         messageListenerContainer.setQueueNames(queue.getName());
         messageListenerContainer.setMessageListener(rpcServerHandler);
         messageListenerContainer.setAcknowledgeMode(AcknowledgeMode.MANUAL);
-        messageListenerContainer.setPrefetchCount(prefetch);
         configureConsumerThreads(messageListenerContainer, threadNum, this.applicationContext.getEnvironment());
+        return messageListenerContainer;
     }
 
     static void configureConsumerThreads(SimpleMessageListenerContainer container, int threadNum, Environment environment) {
@@ -200,25 +188,11 @@ public class RpcServerPostProcessor implements BeanPostProcessor {
         if (this.validator == null) {
             final ValidatorFactory validatorFactory = Validation.byProvider(HibernateValidator.class)
                     .configure()
-                    .failFast(getRpcProperties().getValidatorFailFast().equals("true"))
+                    .failFast(true)
                     .buildValidatorFactory();
             this.validator = validatorFactory.getValidator();
         }
         return this.validator;
-    }
-
-    /**
-     * 实例化 RpcProperties
-     */
-    private RpcProperties getRpcProperties() {
-        if (this.rpcProperties == null) {
-            if (this.applicationContext.containsBean("rpcProperties")) {
-                this.rpcProperties = this.applicationContext.getBean("rpcProperties", RpcProperties.class);
-            } else {
-                this.rpcProperties = registerBean(this.applicationContext, "rpcProperties", RpcProperties.class);
-            }
-        }
-        return this.rpcProperties;
     }
 
     /**

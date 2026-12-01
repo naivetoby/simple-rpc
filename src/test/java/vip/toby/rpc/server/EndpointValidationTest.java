@@ -14,7 +14,6 @@ import vip.toby.rpc.annotation.RpcDTO;
 import vip.toby.rpc.annotation.RpcServerMethod;
 import vip.toby.rpc.entity.R;
 import vip.toby.rpc.entity.RpcType;
-import vip.toby.rpc.properties.RpcProperties;
 
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
@@ -36,7 +35,7 @@ class EndpointValidationTest {
         var proxy = new ProxyFactory(target).getProxy();
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var handler = new RpcServerHandler(proxy, UUID.randomUUID().toString(), RpcType.ASYNC,
-                    factory.getValidator(), new RpcProperties(), 0, null);
+                    factory.getValidator(), 0, null);
             handler.afterPropertiesSet();
             deliver(handler, "defaultGroup", -1);
             deliver(handler, "group", 0);

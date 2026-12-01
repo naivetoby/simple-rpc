@@ -10,7 +10,6 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import vip.toby.demo.entity.DelayPlusDTO;
 import vip.toby.rpc.annotation.RpcClientMethod;
 import vip.toby.rpc.entity.*;
-import vip.toby.rpc.properties.RpcProperties;
 
 import java.lang.reflect.Proxy;
 import static org.junit.jupiter.api.Assertions.*;
@@ -28,7 +27,7 @@ class ClientContractTest {
     final RabbitTemplate transport = mock(RabbitTemplate.class);
 
     Contract client(RpcType type, int partitions) {
-        var handler = new RpcClientProxy<>(Contract.class, "test", type, transport, new RpcProperties(), 3000, partitions);
+        var handler = new RpcClientProxy<>(Contract.class, "test", type, transport, 3000, partitions);
         return (Contract) Proxy.newProxyInstance(Contract.class.getClassLoader(), new Class[]{Contract.class}, handler);
     }
 

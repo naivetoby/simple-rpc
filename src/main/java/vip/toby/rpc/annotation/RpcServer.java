@@ -29,14 +29,6 @@ public @interface RpcServer {
 
     int threadNum() default 10;
 
-    int AUTO_PREFETCH = -1;
-
-    /**
-     * 每个消费者的预取数量。显式值对本注解的主队列和分区队列均生效；省略时读取当前应用对应类型的配置。
-     * @return 1 到 65535，或 {@link #AUTO_PREFETCH}（按应用配置，同步默认 1、异步和延迟默认 250）。
-     */
-    int prefetch() default AUTO_PREFETCH;
-
     int partitionNum() default 1;
 
     RpcType[] type() default RpcType.SYNC;

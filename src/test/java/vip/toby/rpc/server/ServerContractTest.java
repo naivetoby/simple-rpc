@@ -11,7 +11,6 @@ import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageProperties;
 import vip.toby.rpc.annotation.RpcServerMethod;
 import vip.toby.rpc.entity.*;
-import vip.toby.rpc.properties.RpcProperties;
 
 import java.io.IOException;
 import java.util.UUID;
@@ -31,7 +30,7 @@ class ServerContractTest {
     final Channel channel = mock(Channel.class);
 
     RpcServerHandler handler(RpcType type) {
-        var handler = new RpcServerHandler(endpoint, name, type, mock(Validator.class), new RpcProperties(), 0, duplicates);
+        var handler = new RpcServerHandler(endpoint, name, type, mock(Validator.class), 0, duplicates);
         handler.afterPropertiesSet();
         return handler;
     }

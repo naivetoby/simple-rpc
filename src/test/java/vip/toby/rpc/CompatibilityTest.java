@@ -7,7 +7,7 @@ import vip.toby.rpc.annotation.EnableSimpleRpc;
 import vip.toby.rpc.client.RpcClientConfigurerRegistrar;
 import vip.toby.rpc.config.RpcDeferredImportSelector;
 import vip.toby.rpc.entity.*;
-import vip.toby.rpc.properties.RpcProperties;
+import vip.toby.rpc.util.RpcUtil;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -30,26 +30,10 @@ class CompatibilityTest {
         assertEquals(RpcStatus.FAIL, RpcStatus.of(123456));
     }
 
-    @Test void configurationFallbacksAndOverrides() {
-        var properties = new RpcProperties();
-        assertEquals(0.6, properties.getClientSlowCallTimePercent());
-        assertEquals(0.6, properties.getServerSlowCallTimePercent());
-        assertEquals("true", properties.getValidatorFailFast());
-        properties.setValidatorFailFast(" \t");
-        assertEquals("true", properties.getValidatorFailFast());
-        properties.setValidatorFailFast(" false ");
-        assertEquals(" false ", properties.getValidatorFailFast());
-        properties.setClientSlowCallTimePercent(Double.NaN);
-        assertTrue(Double.isNaN(properties.getClientSlowCallTimePercent()));
-        properties.setServerSlowCallTimePercent(0.0);
-        properties.setClientSlowCallTimePercent(1.0);
-        assertEquals(0.6, properties.getServerSlowCallTimePercent());
-        assertEquals(0.6, properties.getClientSlowCallTimePercent());
-        properties.setClientSlowCallTimePercent(0.25);
-        properties.setServerSlowCallTimePercent(0.8);
-        properties.setValidatorFailFast("false");
-        assertEquals(0.25, properties.getClientSlowCallTimePercent());
-        assertEquals(0.8, properties.getServerSlowCallTimePercent());
-        assertEquals("false", properties.getValidatorFailFast());
+    @Test void slowCallsExceedSixtyPercentOfTheirBudget() {
+        assertFalse(RpcUtil.isSlowCall(1800, 3000));
+        assertTrue(RpcUtil.isSlowCall(1801, 3000));
+        assertFalse(RpcUtil.isSlowCall(900, 1500));
+        assertTrue(RpcUtil.isSlowCall(901, 1500));
     }
 }

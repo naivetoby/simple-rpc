@@ -15,7 +15,6 @@ import org.springframework.core.retry.RetryPolicy;
 import org.springframework.core.retry.RetryTemplate;
 import vip.toby.rpc.annotation.RpcClient;
 import vip.toby.rpc.entity.RpcType;
-import vip.toby.rpc.properties.RpcProperties;
 import vip.toby.rpc.util.RpcUtil;
 
 import javax.annotation.Nonnull;
@@ -33,7 +32,6 @@ public class RpcClientProxyFactory<T> implements FactoryBean<T>, BeanFactoryAwar
     private final Class<T> rpcClientInterface;
     private ConnectionFactory connectionFactory;
     private DirectExchange syncReplyDirectExchange;
-    private RpcProperties rpcProperties;
 
     public RpcClientProxyFactory(Class<T> rpcClientInterface) {
         this.rpcClientInterface = rpcClientInterface;
@@ -61,7 +59,7 @@ public class RpcClientProxyFactory<T> implements FactoryBean<T>, BeanFactoryAwar
         } else {
             sender = delaySender(rpcName, getConnectionFactory());
         }
-        return (T) Proxy.newProxyInstance(this.rpcClientInterface.getClassLoader(), new Class[]{this.rpcClientInterface}, new RpcClientProxy<>(this.rpcClientInterface, rpcName, rpcType, sender, getRpcProperties(), replyTimeout, partitionNum));
+        return (T) Proxy.newProxyInstance(this.rpcClientInterface.getClassLoader(), new Class[]{this.rpcClientInterface}, new RpcClientProxy<>(this.rpcClientInterface, rpcName, rpcType, sender, replyTimeout, partitionNum));
     }
 
     @Override
@@ -113,20 +111,6 @@ public class RpcClientProxyFactory<T> implements FactoryBean<T>, BeanFactoryAwar
             this.connectionFactory = this.beanFactory.getBean(ConnectionFactory.class);
         }
         return this.connectionFactory;
-    }
-
-    /**
-     * 实例化 RpcProperties
-     */
-    private RpcProperties getRpcProperties() {
-        if (this.rpcProperties == null) {
-            if (this.beanFactory.containsBean("rpcProperties")) {
-                this.rpcProperties = this.beanFactory.getBean("rpcProperties", RpcProperties.class);
-            } else {
-                this.rpcProperties = registerBean("rpcProperties", RpcProperties.class);
-            }
-        }
-        return this.rpcProperties;
     }
 
     /**

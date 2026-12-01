@@ -6,6 +6,11 @@ import java.util.Objects;
 
 public class RpcUtil {
 
+    /** 耗时超过超时预算的 60% 时记录慢调用日志。 */
+    public static boolean isSlowCall(double elapsedMs, int timeoutMs) {
+        return elapsedMs > Math.floor(timeoutMs * 0.6);
+    }
+
     public static String getRpcName(RpcType rpcType, String value) {
         switch (rpcType) {
             case ASYNC -> {
