@@ -89,8 +89,14 @@ public class RpcServerPostProcessor implements BeanPostProcessor {
      */
     private void rpcServerStart(Object rpcServerBean, RpcServer rpcServer) {
         final String rpcValue = rpcServer.name();
+        final int configuredPrefetch = rpcServer.prefetch();
+        if (configuredPrefetch != RpcServer.AUTO_PREFETCH && (configuredPrefetch < 1 || configuredPrefetch > 65535)) {
+            throw new IllegalArgumentException("@RpcServer(name=" + rpcValue + "): prefetch 必须为 AUTO_PREFETCH 或 1 到 65535，实际为 " + configuredPrefetch);
+        }
         for (RpcType rpcType : rpcServer.type()) {
             final String rpcName = RpcUtil.getRpcName(rpcType, rpcValue);
+            final int prefetch = configuredPrefetch == RpcServer.AUTO_PREFETCH
+                    ? (rpcType == RpcType.SYNC ? 1 : 250) : configuredPrefetch;
             switch (rpcType) {
                 case SYNC -> {
                     final Map<String, Object> params = new HashMap<>(1);
@@ -98,19 +104,19 @@ public class RpcServerPostProcessor implements BeanPostProcessor {
                     final RpcServerHandler syncServerHandler = rpcServerHandler(rpcName, rpcType, rpcServerBean, getValidator(), getRpcProperties(), rpcServer.xMessageTTL(), rpcServerHandlerInterceptor);
                     final Queue syncQueue = queue(rpcName, rpcType, true, params);
                     binding(rpcName, rpcType, syncQueue);
-                    messageListenerContainer(rpcName, syncQueue, syncServerHandler, rpcServer.threadNum());
+                    messageListenerContainer(rpcName, syncQueue, syncServerHandler, rpcServer.threadNum(), prefetch);
                 }
                 case ASYNC, DELAY -> {
                     final int partitionNum = rpcServer.partitionNum();
                     final RpcServerHandler asyncServerHandler = rpcServerHandler(rpcName, rpcType, rpcServerBean, getValidator(), getRpcProperties(), 0, rpcServerHandlerInterceptor);
                     final Queue asyncQueue = queue(rpcName, rpcType, false, null);
                     binding(rpcName, rpcType, asyncQueue);
-                    messageListenerContainer(rpcName, asyncQueue, asyncServerHandler, rpcServer.threadNum());
+                    messageListenerContainer(rpcName, asyncQueue, asyncServerHandler, rpcServer.threadNum(), prefetch);
                     if (RpcUtil.partitionEnabled(partitionNum)) {
                         for (int partition = 0; partition < partitionNum; partition++) {
                             final Queue partitionQueue = queue(RpcUtil.getPartitionRoutingKey(rpcName, partition), rpcType, false, null, true);
                             binding(partitionQueue.getName(), rpcType, partitionQueue);
-                            messageListenerContainer(partitionQueue.getName(), partitionQueue, asyncServerHandler, 1);
+                            messageListenerContainer(partitionQueue.getName(), partitionQueue, asyncServerHandler, 1, prefetch);
                         }
                     }
                 }
@@ -164,12 +170,14 @@ public class RpcServerPostProcessor implements BeanPostProcessor {
             String rpcName,
             Queue queue,
             RpcServerHandler rpcServerHandler,
-            int threadNum
+            int threadNum,
+            int prefetch
     ) {
         final SimpleMessageListenerContainer messageListenerContainer = registerBean(this.applicationContext, "MessageListenerContainer-" + rpcName, SimpleMessageListenerContainer.class, this.connectionFactory);
         messageListenerContainer.setQueueNames(queue.getName());
         messageListenerContainer.setMessageListener(rpcServerHandler);
         messageListenerContainer.setAcknowledgeMode(AcknowledgeMode.MANUAL);
+        messageListenerContainer.setPrefetchCount(prefetch);
         configureConsumerThreads(messageListenerContainer, threadNum, this.applicationContext.getEnvironment());
     }
 

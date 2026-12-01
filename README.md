@@ -26,7 +26,7 @@ Simple-RPC 是基于 Spring Boot 和 RabbitMQ 的轻量级 Java RPC 框架。服
 <dependency>
     <groupId>vip.toby.rpc</groupId>
     <artifactId>simple-rpc</artifactId>
-    <version>3.6.0</version>
+    <version>3.6.1</version>
 </dependency>
 ```
 
@@ -123,6 +123,29 @@ final int sum = calculatorClient.add(dto).getIntResult(0); // 7
 | `DELAY` | `simple.rpc.delay` | `order.delay` | `order.delay.0` 至 `order.delay.3` 之一 |
 
 相同键映射到同一分区，不同键也可能映射到同一分区。主队列按 `threadNum` 并发消费；每个分区队列使用单线程，并启用 RabbitMQ 的 `x-single-active-consumer`。顺序指**同一队列的入队顺序**，不是所有分区的全局顺序；对延迟消息，也不是客户端的发送顺序。
+
+## 服务端预取数量
+
+从 3.6.1 起，`@RpcServer` 按调用类型设置每个消费者最多可持有的待确认消息数：
+
+- `SYNC`：默认 `1`（3.6.0 为 `250`）。每个消费者确认当前请求后再领取下一条，让等待中的请求尽量留在队列里，由队列 TTL 控制投递前的有效期。
+- `ASYNC`、`DELAY`：默认 `250`，与 Spring AMQP 监听容器的默认预取数量一致；分区队列同样使用 `250`。
+
+显式设置 `prefetch`（`1` 到 `65535`）会覆盖同一注解下所有主队列和分区队列的默认值。例如，`@RpcServer(name = "topic", prefetch = 250)` 可保留同步服务升级前的预取行为。消费者并发数仍由 `threadNum` 控制，平台线程和虚拟线程均适用。
+
+### 同步 RPC 的超时预算
+
+**推荐配置：`replyTimeout = 2 × xMessageTTL`。** 两项参数独立配置，默认分别为 `3000 ms` 和 `1500 ms`。前者是客户端等待回包的期限，后者是请求在 RabbitMQ 队列中等待投递的期限。
+
+设队列 TTL 为 `T`，客户端回包超时为 `R`，请求在队列中的实际等待时间为 `w`，业务执行时间为 `t`。在同步默认 `prefetch=1`、忽略网络传输和线程调度开销的模型下，已投递请求满足 `w < T`，按时回包的条件是 `w + t < R`。若为业务执行预留一个 `T`，则：
+
+```text
+w < T，t ≤ T  ⇒  w + t < 2T = R
+```
+
+以默认值为例，请求即使接近 `1500 ms` 才被投递，仍有约 `1500 ms` 用于执行和回包。持续过载时，超过排队预算的请求在投递前过期，消费者可将处理能力用于仍有机会按时完成的请求。
+
+该配比是预算模型，不是业务执行时限。实际选值时，应在排队预算之外计入业务执行、调度和网络传输的耗时；提高 `prefetch` 还需计入投递后在消费者本地的排队时间。队列 TTL 只在投递前生效，客户端停止等待也不会取消已投递的请求。
 
 ## 服务端虚拟线程
 
