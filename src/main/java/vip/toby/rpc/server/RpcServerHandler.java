@@ -25,7 +25,7 @@ import vip.toby.rpc.entity.R;
 import vip.toby.rpc.entity.RCode;
 import vip.toby.rpc.entity.RpcStatus;
 import vip.toby.rpc.entity.RpcType;
-import vip.toby.rpc.properties.RpcProperties;
+import vip.toby.rpc.util.RpcUtil;
 
 import java.io.IOException;
 import java.lang.annotation.Annotation;
@@ -50,7 +50,6 @@ public class RpcServerHandler implements ChannelAwareMessageListener, Initializi
     private final String rpcName;
     private final RpcType rpcType;
     private final Validator validator;
-    private final RpcProperties rpcProperties;
     private final int xMessageTTL;
     private final RpcServerHandlerInterceptor rpcServerHandlerInterceptor;
 
@@ -59,7 +58,6 @@ public class RpcServerHandler implements ChannelAwareMessageListener, Initializi
             String rpcName,
             RpcType rpcType,
             Validator validator,
-            RpcProperties rpcProperties,
             int xMessageTTL,
             RpcServerHandlerInterceptor rpcServerHandlerInterceptor
     ) {
@@ -67,7 +65,6 @@ public class RpcServerHandler implements ChannelAwareMessageListener, Initializi
         this.rpcName = rpcName;
         this.rpcType = rpcType;
         this.validator = validator;
-        this.rpcProperties = rpcProperties;
         this.xMessageTTL = xMessageTTL;
         this.rpcServerHandlerInterceptor = rpcServerHandlerInterceptor;
     }
@@ -258,7 +255,7 @@ public class RpcServerHandler implements ChannelAwareMessageListener, Initializi
     }
 
     private void log(JSONObject paramData, String command, double offset) {
-        if (this.xMessageTTL > 0 && offset > Math.floor(this.rpcProperties.getServerSlowCallTimePercent() * this.xMessageTTL)) {
+        if (this.xMessageTTL > 0 && RpcUtil.isSlowCall(offset, this.xMessageTTL)) {
             log.info("Call Slowing! Duration: {}ms, RpcServer: {}, Method: {}, Received: {}", offset, this.rpcName, command, paramData);
         } else {
             log.info("Duration: {}ms, RpcServer: {}, Method: {}, Received: {}", offset, this.rpcName, command, paramData);

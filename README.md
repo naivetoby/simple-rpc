@@ -26,7 +26,7 @@ Simple-RPC 是基于 Spring Boot 和 RabbitMQ 的轻量级 Java RPC 框架。服
 <dependency>
     <groupId>vip.toby.rpc</groupId>
     <artifactId>simple-rpc</artifactId>
-    <version>3.6.2</version>
+    <version>3.6.3</version>
 </dependency>
 ```
 
@@ -110,20 +110,6 @@ final int sum = calculatorClient.add(dto).getIntResult(0); // 7
 
 `getIntResult(0)` 直接读取整数结果；没有数值结果时返回默认值 `0`。如果业务需要区分「结果为 0」和「调用失败」，保留 `RpcResult` 查看状态和错误明细；对象结果可用 `getResult(类型.class)` 读取。
 
-## 应用配置
-
-`application.yml` 中的 `simple-rpc` 配置项及默认值：
-
-```yaml
-simple-rpc:
-  client-slow-call-time-percent: 0.6 # 客户端慢调用日志阈值：replyTimeout 的 60%
-  server-slow-call-time-percent: 0.6 # 服务端慢调用日志阈值：xMessageTTL 的 60%
-  validator-fail-fast: "true"        # 参数校验遇到首个错误时返回
-  server-sync-prefetch: 1            # 每个同步消费者的预取数
-  server-async-prefetch: 250         # 每个异步消费者的预取数
-  server-delay-prefetch: 250         # 每个延迟消费者的预取数
-```
-
 ## 分区路由
 
 如果同一订单的事件需要按入队顺序处理，可以在异步客户端方法上指定 `@RpcClientMethod(partitionKey = "orderId")`。客户端和服务端的 `partitionNum` 必须相同，且至少为 `2`；分区键必须是请求体中存在且非空的字段。
@@ -138,22 +124,13 @@ simple-rpc:
 
 相同键映射到同一分区，不同键也可能映射到同一分区。主队列按 `threadNum` 并发消费；每个分区队列使用单线程，并启用 RabbitMQ 的 `x-single-active-consumer`。顺序指**同一队列的入队顺序**，不是所有分区的全局顺序；对延迟消息，也不是客户端的发送顺序。
 
-## 服务端预取数量
+## 消费与超时
 
-`prefetch` 指每个消费者最多持有的待确认消息数，范围为 `1` 到 `65535`。主队列和分区队列均按以下优先级取值：**注解显式值 > 当前应用对应类型的配置 > 框架默认值**。
+同步消费者每次领取 `1` 条请求，其余请求留在 RabbitMQ 队列中等待投递。异步和延迟消费者（含分区队列）沿用 Spring AMQP 的预取策略。
 
-### 同步 RPC 的超时与预取
+同步 RPC 推荐 `replyTimeout = 2 × xMessageTTL`：默认队列 TTL 为 `1500 ms`，客户端等待 `3000 ms`，为临近队列期限才投递的请求预留约 `1500 ms` 执行和回包。
 
-| 符号 | 含义 |
-| --- | --- |
-| `T` | 请求在队列中等待投递的期限（`xMessageTTL`，默认 `1500 ms`） |
-| `R` | 客户端等待回包的期限（`replyTimeout`，默认 `3000 ms`） |
-| `P` | 每个消费者的预取数（`prefetch`） |
-| `t` | 单条请求的处理耗时 |
-
-**推荐 `R = 2T`**：一份 `T` 用于队列等待，另一份用于投递后的处理和回包。单条耗时稳定时，按 `P × t + 调度与传输余量 ≤ T` 选择预取数。
-
-**业务配置示例：** 使用默认超时、单条耗时稳定在 `50 ms` 时，推荐 `simple-rpc.server-sync-prefetch: 20`。满窗处理约需 `1000 ms`，余下 `500 ms` 用于调度和回包。
+客户端调用耗时超过 `replyTimeout` 的 60%、服务端处理耗时超过 `xMessageTTL` 的 60% 时，分别记录慢调用日志。服务端参数校验遇到首个错误即返回。
 
 ## 服务端虚拟线程
 

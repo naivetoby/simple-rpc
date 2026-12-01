@@ -12,7 +12,6 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import vip.toby.rpc.annotation.RpcClientMethod;
 import vip.toby.rpc.annotation.RpcDTO;
 import vip.toby.rpc.entity.*;
-import vip.toby.rpc.properties.RpcProperties;
 import vip.toby.rpc.util.RpcUtil;
 
 import java.lang.reflect.InvocationHandler;
@@ -33,7 +32,6 @@ public class RpcClientProxy<T> implements InvocationHandler {
     private final String rpcName;
     private final RpcType rpcType;
     private final RabbitTemplate sender;
-    private final RpcProperties rpcProperties;
     private final int replyTimeout;
     private final int partitionNum;
 
@@ -42,7 +40,6 @@ public class RpcClientProxy<T> implements InvocationHandler {
             String rpcName,
             RpcType rpcType,
             RabbitTemplate sender,
-            RpcProperties rpcProperties,
             int replyTimeout,
             int partitionNum
     ) {
@@ -50,7 +47,6 @@ public class RpcClientProxy<T> implements InvocationHandler {
         this.rpcName = rpcName;
         this.rpcType = rpcType;
         this.sender = sender;
-        this.rpcProperties = rpcProperties;
         this.replyTimeout = replyTimeout;
         this.partitionNum = partitionNum;
     }
@@ -168,7 +164,7 @@ public class RpcClientProxy<T> implements InvocationHandler {
             // 获取操作层的状态
             final RpcResult rpcResult = RpcResult.build(RpcStatus.OK).result(toR(resultData));
             final long offset = System.currentTimeMillis() - start;
-            if (offset > Math.floor(this.rpcProperties.getClientSlowCallTimePercent() * this.replyTimeout)) {
+            if (RpcUtil.isSlowCall(offset, this.replyTimeout)) {
                 log.warn("Call Slowing! Duration: {}ms, RpcClient: {}, Method: {}, Param: {}, RpcResult: {}", offset, this.rpcName, methodName, paramData, rpcResult);
             } else {
                 log.debug("Duration: {}ms, RpcClient: {}, Method: {}, Param: {}, RpcResult: {}", offset, this.rpcName, methodName, paramData, rpcResult);

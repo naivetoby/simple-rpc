@@ -15,7 +15,6 @@ import org.springframework.beans.factory.support.RegisteredBean;
 import org.springframework.core.annotation.AnnotationUtils;
 import vip.toby.rpc.annotation.RpcServer;
 import vip.toby.rpc.annotation.RpcServerMethod;
-import vip.toby.rpc.properties.RpcProperties;
 
 import java.lang.reflect.Method;
 
@@ -40,7 +39,7 @@ public class RpcServerRegistrationAotProcessor implements BeanRegistrationAotPro
         }
         // 这些基础设施 Bean 由 RpcServerPostProcessor 根据业务注解在运行时创建
         for (Class<?> type : new Class<?>[]{Queue.class, Binding.class, DirectExchange.class, CustomExchange.class,
-                SimpleMessageListenerContainer.class, RpcServerHandler.class, RpcProperties.class}) {
+                SimpleMessageListenerContainer.class, RpcServerHandler.class}) {
             hints.reflection().registerType(type, MemberCategory.INVOKE_DECLARED_CONSTRUCTORS);
         }
     }
