@@ -66,6 +66,13 @@ class DemoIT {
         assertTrue(other.getMessage().contains("计算成功"));
     }
 
+    @Test void syncHandlerRunsOnConfiguredThreadType() {
+        var expected = context.getEnvironment().getProperty("spring.threads.virtual.enabled", Boolean.class, false);
+        var reply = context.getBean(SyncClient.class).isVirtualConsumer(plus(2, 5));
+        assertTrue(reply.isOk(), reply::getMessage);
+        assertEquals(expected, reply.getResult());
+    }
+
     @Test void validationAndAliasedBusinessErrorsAreNotTransportErrors() {
         var sync = context.getBean(SyncClient.class);
         var invalid = sync.methodName1(plus(0, 1));

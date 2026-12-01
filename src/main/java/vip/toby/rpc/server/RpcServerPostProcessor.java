@@ -19,8 +19,11 @@ import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.aop.framework.AopProxyUtils;
 import org.springframework.beans.factory.support.BeanDefinitionBuilder;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
+import org.springframework.boot.thread.Threading;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.core.env.Environment;
+import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.stereotype.Component;
 import vip.toby.rpc.annotation.RpcServer;
 import vip.toby.rpc.entity.RpcType;
@@ -167,7 +170,17 @@ public class RpcServerPostProcessor implements BeanPostProcessor {
         messageListenerContainer.setQueueNames(queue.getName());
         messageListenerContainer.setMessageListener(rpcServerHandler);
         messageListenerContainer.setAcknowledgeMode(AcknowledgeMode.MANUAL);
-        messageListenerContainer.setConcurrentConsumers(threadNum);
+        configureConsumerThreads(messageListenerContainer, threadNum, this.applicationContext.getEnvironment());
+    }
+
+    static void configureConsumerThreads(SimpleMessageListenerContainer container, int threadNum, Environment environment) {
+        if (Threading.VIRTUAL.isActive(environment)) {
+            // 沿用 Spring AMQP 的消费者线程名称，只切换线程类型。
+            var executor = new SimpleAsyncTaskExecutor(container.getListenerId() + "-");
+            executor.setVirtualThreads(true);
+            container.setTaskExecutor(executor);
+        }
+        container.setConcurrentConsumers(threadNum);
     }
 
     /**

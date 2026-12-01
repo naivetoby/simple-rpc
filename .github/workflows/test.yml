@@ -8,7 +8,10 @@ permissions:
 
 jobs:
   jvm:
-    name: JVM tests
+    name: JVM tests (virtual threads = ${{ matrix.virtual_threads }})
+    strategy:
+      matrix:
+        virtual_threads: ['false', 'true']
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -19,6 +22,8 @@ jobs:
           java-version: '21'
           cache: maven
       - name: Run unit and RabbitMQ integration tests
+        env:
+          SPRING_THREADS_VIRTUAL_ENABLED: ${{ matrix.virtual_threads }}
         run: >-
           bash .github/rabbitmq/with-broker.sh
           mvn --batch-mode --no-transfer-progress -Prabbit-it clean test

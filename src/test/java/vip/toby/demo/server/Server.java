@@ -22,6 +22,11 @@ public class Server {
         return R.okResult(dto.getX() + dto.getY());
     }
 
+    @RpcServerMethod
+    public R isVirtualConsumer(PlusDTO dto) {
+        return R.okResult(Thread.currentThread().isVirtual());
+    }
+
     @RpcServerMethod("methodName2-alias")
     public R methodName2(@Validated PlusDTO dto) {
         normal.add(dto.getY());

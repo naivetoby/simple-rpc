@@ -17,6 +17,9 @@ public interface SyncClient {
     @RpcClientMethod
     RpcResult methodName1(PlusDTO plusDTO);
 
+    @RpcClientMethod
+    RpcResult isVirtualConsumer(PlusDTO dto);
+
     @RpcClientMethod("methodName2-alias")
     RpcResult methodName2(PlusDTO plusDTO);
 
