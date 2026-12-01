@@ -89,14 +89,16 @@ public class RpcServerPostProcessor implements BeanPostProcessor {
      */
     private void rpcServerStart(Object rpcServerBean, RpcServer rpcServer) {
         final String rpcValue = rpcServer.name();
-        final int configuredPrefetch = rpcServer.prefetch();
-        if (configuredPrefetch != RpcServer.AUTO_PREFETCH && (configuredPrefetch < 1 || configuredPrefetch > 65535)) {
-            throw new IllegalArgumentException("@RpcServer(name=" + rpcValue + "): prefetch 必须为 AUTO_PREFETCH 或 1 到 65535，实际为 " + configuredPrefetch);
-        }
         for (RpcType rpcType : rpcServer.type()) {
             final String rpcName = RpcUtil.getRpcName(rpcType, rpcValue);
-            final int prefetch = configuredPrefetch == RpcServer.AUTO_PREFETCH
-                    ? (rpcType == RpcType.SYNC ? 1 : 250) : configuredPrefetch;
+            final int prefetch = rpcServer.prefetch() != RpcServer.AUTO_PREFETCH ? rpcServer.prefetch() : switch (rpcType) {
+                case SYNC -> getRpcProperties().getServerSyncPrefetch();
+                case ASYNC -> getRpcProperties().getServerAsyncPrefetch();
+                case DELAY -> getRpcProperties().getServerDelayPrefetch();
+            };
+            if (prefetch < 1 || prefetch > 65535) {
+                throw new IllegalArgumentException(rpcName + ": prefetch 必须为 1 到 65535，实际为 " + prefetch);
+            }
             switch (rpcType) {
                 case SYNC -> {
                     final Map<String, Object> params = new HashMap<>(1);

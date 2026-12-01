@@ -1,5 +1,6 @@
 package vip.toby.rpc.properties;
 
+import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -10,6 +11,7 @@ import org.springframework.context.annotation.Configuration;
  *
  * @author toby
  */
+@Getter
 @Setter
 @Configuration
 @ConfigurationProperties(prefix = "simple-rpc", ignoreInvalidFields = true)
@@ -21,25 +23,29 @@ public class RpcProperties {
 
     private String validatorFailFast;
 
+    /** 同步消费者默认每次预取一条，让等待中的请求尽量留在队列内。 */
+    private int serverSyncPrefetch = 1;
+
+    /** 异步消费者预取数，主队列和分区队列共用。 */
+    private int serverAsyncPrefetch = 250;
+
+    /** 延迟消费者预取数，主队列和分区队列共用。 */
+    private int serverDelayPrefetch = 250;
+
     public double getClientSlowCallTimePercent() {
-        if (this.clientSlowCallTimePercent == null || this.clientSlowCallTimePercent <= 0.0 || this.clientSlowCallTimePercent >= 1.0) {
-            return 0.6;
-        }
-        return this.clientSlowCallTimePercent;
+        return slowCallTimePercentOrDefault(clientSlowCallTimePercent);
     }
 
     public double getServerSlowCallTimePercent() {
-        if (this.serverSlowCallTimePercent == null || this.serverSlowCallTimePercent <= 0.0 || this.serverSlowCallTimePercent >= 1.0) {
-            return 0.6;
-        }
-        return this.serverSlowCallTimePercent;
+        return slowCallTimePercentOrDefault(serverSlowCallTimePercent);
+    }
+
+    private static double slowCallTimePercentOrDefault(Double value) {
+        return value == null || value <= 0.0 || value >= 1.0 ? 0.6 : value;
     }
 
     public String getValidatorFailFast() {
-        if (StringUtils.isBlank(this.validatorFailFast)) {
-            return "true";
-        }
-        return validatorFailFast;
+        return StringUtils.defaultIfBlank(validatorFailFast, "true");
     }
 
 }
