@@ -23,6 +23,10 @@ public @interface RpcServer {
 
     int threadNum() default 10;
 
+    int AUTO_PREFETCH = -1;
+
+    int prefetch() default AUTO_PREFETCH;
+
     int partitionNum() default 1;
 
     RpcType[] type() default RpcType.SYNC;

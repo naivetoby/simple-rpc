@@ -26,7 +26,7 @@ Simple-RPC 是基于 Spring Boot 和 RabbitMQ 的轻量级 Java RPC 框架。服
 <dependency>
     <groupId>vip.toby.rpc</groupId>
     <artifactId>simple-rpc</artifactId>
-    <version>3.6.0</version>
+    <version>3.6.1</version>
 </dependency>
 ```
 
@@ -123,6 +123,15 @@ final int sum = calculatorClient.add(dto).getIntResult(0); // 7
 | `DELAY` | `simple.rpc.delay` | `order.delay` | `order.delay.0` 至 `order.delay.3` 之一 |
 
 相同键映射到同一分区，不同键也可能映射到同一分区。主队列按 `threadNum` 并发消费；每个分区队列使用单线程，并启用 RabbitMQ 的 `x-single-active-consumer`。顺序指**同一队列的入队顺序**，不是所有分区的全局顺序；对延迟消息，也不是客户端的发送顺序。
+
+## 服务端预取数量
+
+从 3.6.1 起，`@RpcServer` 按调用类型设置每个消费者最多可持有的待确认消息数：
+
+- `SYNC`：默认 `1`（3.6.0 为 `250`）。每个消费者确认当前请求后再领取下一条，让等待中的请求尽量留在队列里，由队列 TTL 控制投递前的有效期。
+- `ASYNC`、`DELAY`：默认 `250`，与 Spring AMQP 监听容器的默认预取数量一致；分区队列同样使用 `250`。
+
+显式设置 `prefetch`（`1` 到 `65535`）会覆盖同一注解下所有主队列和分区队列的默认值。例如，`@RpcServer(name = "topic", prefetch = 250)` 可保留同步服务升级前的预取行为。消费者并发数仍由 `threadNum` 控制，平台线程和虚拟线程均适用。
 
 ## 服务端虚拟线程
 
