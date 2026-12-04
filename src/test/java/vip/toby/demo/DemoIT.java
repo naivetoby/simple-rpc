@@ -110,6 +110,8 @@ class DemoIT {
 
     @Test void queueDeclarationsKeepTtlDurabilityAndPartitionIsolation() {
         var sync = context.getBean("Queue-rpc-queue-name.sync", Queue.class);
+        assertTrue(sync.isDurable());
+        assertFalse(sync.isExclusive());
         assertTrue(sync.isAutoDelete());
         assertEquals(1500, sync.getArguments().get("x-message-ttl"));
         var ordinary = context.getBean("Queue-rpc-queue-name.async", Queue.class);
