@@ -94,19 +94,19 @@ public class RpcServerPostProcessor implements BeanPostProcessor {
                     final Map<String, Object> params = new HashMap<>(1);
                     params.put("x-message-ttl", rpcServer.xMessageTTL());
                     final RpcServerHandler syncServerHandler = rpcServerHandler(rpcName, rpcType, rpcServerBean, getValidator(), rpcServer.xMessageTTL(), rpcServerHandlerInterceptor);
-                    final Queue syncQueue = queue(rpcName, rpcType, true, params);
+                    final Queue syncQueue = queue(rpcName, true, params);
                     binding(rpcName, rpcType, syncQueue);
                     messageListenerContainer(rpcName, syncQueue, syncServerHandler, rpcServer.threadNum()).setPrefetchCount(1);
                 }
                 case ASYNC, DELAY -> {
                     final int partitionNum = rpcServer.partitionNum();
                     final RpcServerHandler asyncServerHandler = rpcServerHandler(rpcName, rpcType, rpcServerBean, getValidator(), 0, rpcServerHandlerInterceptor);
-                    final Queue asyncQueue = queue(rpcName, rpcType, false, null);
+                    final Queue asyncQueue = queue(rpcName, false, null);
                     binding(rpcName, rpcType, asyncQueue);
                     messageListenerContainer(rpcName, asyncQueue, asyncServerHandler, rpcServer.threadNum());
                     if (RpcUtil.partitionEnabled(partitionNum)) {
                         for (int partition = 0; partition < partitionNum; partition++) {
-                            final Queue partitionQueue = queue(RpcUtil.getPartitionRoutingKey(rpcName, partition), rpcType, false, null, true);
+                            final Queue partitionQueue = queue(RpcUtil.getPartitionRoutingKey(rpcName, partition), false, null, true);
                             binding(partitionQueue.getName(), rpcType, partitionQueue);
                             messageListenerContainer(partitionQueue.getName(), partitionQueue, asyncServerHandler, 1);
                         }
@@ -121,16 +121,16 @@ public class RpcServerPostProcessor implements BeanPostProcessor {
     /**
      * 实例化 Queue
      */
-    private Queue queue(String rpcName, RpcType rpcType, boolean autoDelete, Map<String, Object> params) {
-        return queue(rpcName, rpcType, autoDelete, params, false);
+    private Queue queue(String rpcName, boolean autoDelete, Map<String, Object> params) {
+        return queue(rpcName, autoDelete, params, false);
     }
 
-    private Queue queue(String rpcName, RpcType rpcType, boolean autoDelete, Map<String, Object> params, boolean singleActiveConsumer) {
+    private Queue queue(String rpcName, boolean autoDelete, Map<String, Object> params, boolean singleActiveConsumer) {
         final Map<String, Object> queueArgs = params == null ? new HashMap<>() : new HashMap<>(params);
         if (singleActiveConsumer) {
             queueArgs.put("x-single-active-consumer", true);
         }
-        return registerBean(this.applicationContext, "Queue-" + rpcName, Queue.class, rpcName, rpcType == RpcType.ASYNC || rpcType == RpcType.DELAY, false, autoDelete, queueArgs.isEmpty() ? null : queueArgs);
+        return registerBean(this.applicationContext, "Queue-" + rpcName, Queue.class, rpcName, true, false, autoDelete, queueArgs.isEmpty() ? null : queueArgs);
     }
 
     /**
