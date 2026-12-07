@@ -7,6 +7,7 @@ import vip.toby.rpc.annotation.EnableSimpleRpc;
 import vip.toby.rpc.client.RpcClientConfigurerRegistrar;
 import vip.toby.rpc.client.RpcClientScannerRegistrar;
 import vip.toby.rpc.entity.RpcMode;
+import vip.toby.rpc.server.RpcServerLifecycle;
 import vip.toby.rpc.server.RpcServerPostProcessor;
 
 import javax.annotation.Nonnull;
@@ -32,7 +33,10 @@ public class RpcDeferredImportSelector implements DeferredImportSelector {
             for (RpcMode rpcMode : rpcModes) {
                 switch (rpcMode) {
                     case RPC_CLIENT_AUTO_SCANNER -> definitionRegistrars.add(RpcClientScannerRegistrar.class.getName());
-                    case RPC_SERVER_AUTO_SCANNER -> definitionRegistrars.add(RpcServerPostProcessor.class.getName());
+                    case RPC_SERVER_AUTO_SCANNER -> {
+                        definitionRegistrars.add(RpcServerPostProcessor.class.getName());
+                        definitionRegistrars.add(RpcServerLifecycle.class.getName());
+                    }
                     case RPC_CLIENT_CONFIGURER ->
                             definitionRegistrars.add(RpcClientConfigurerRegistrar.class.getName());
                     default -> {

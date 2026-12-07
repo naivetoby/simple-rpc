@@ -33,7 +33,9 @@ import javax.annotation.Nonnull;
 import java.lang.annotation.Annotation;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * RpcServerPostProcessor
@@ -58,10 +60,18 @@ public class RpcServerPostProcessor implements BeanPostProcessor {
         this.rpcServerHandlerInterceptor = rpcServerHandlerInterceptor;
     }
 
+    record ManagedContainer(String rpcName, SimpleMessageListenerContainer container) {
+    }
+
     private AbstractExchange syncDirectExchange;
     private AbstractExchange asyncDirectExchange;
     private AbstractExchange delayDirectExchange;
     private Validator validator;
+    private final List<ManagedContainer> listenerContainers = new CopyOnWriteArrayList<>();
+
+    List<ManagedContainer> getListenerContainers() {
+        return Collections.unmodifiableList(this.listenerContainers);
+    }
 
     @Override
     public Object postProcessBeforeInitialization(
@@ -96,19 +106,19 @@ public class RpcServerPostProcessor implements BeanPostProcessor {
                     final RpcServerHandler syncServerHandler = rpcServerHandler(rpcName, rpcType, rpcServerBean, getValidator(), rpcServer.xMessageTTL(), rpcServerHandlerInterceptor);
                     final Queue syncQueue = queue(rpcName, true, params);
                     binding(rpcName, rpcType, syncQueue);
-                    messageListenerContainer(rpcName, syncQueue, syncServerHandler, rpcServer.threadNum()).setPrefetchCount(1);
+                    messageListenerContainer(rpcName, rpcName, syncQueue, syncServerHandler, rpcServer.threadNum()).setPrefetchCount(1);
                 }
                 case ASYNC, DELAY -> {
                     final int partitionNum = rpcServer.partitionNum();
                     final RpcServerHandler asyncServerHandler = rpcServerHandler(rpcName, rpcType, rpcServerBean, getValidator(), 0, rpcServerHandlerInterceptor);
                     final Queue asyncQueue = queue(rpcName, false, null);
                     binding(rpcName, rpcType, asyncQueue);
-                    messageListenerContainer(rpcName, asyncQueue, asyncServerHandler, rpcServer.threadNum());
+                    messageListenerContainer(rpcName, rpcName, asyncQueue, asyncServerHandler, rpcServer.threadNum());
                     if (RpcUtil.partitionEnabled(partitionNum)) {
                         for (int partition = 0; partition < partitionNum; partition++) {
                             final Queue partitionQueue = queue(RpcUtil.getPartitionRoutingKey(rpcName, partition), false, null, true);
                             binding(partitionQueue.getName(), rpcType, partitionQueue);
-                            messageListenerContainer(partitionQueue.getName(), partitionQueue, asyncServerHandler, 1);
+                            messageListenerContainer(rpcName, partitionQueue.getName(), partitionQueue, asyncServerHandler, 1);
                         }
                     }
                 }
@@ -159,15 +169,19 @@ public class RpcServerPostProcessor implements BeanPostProcessor {
      */
     private SimpleMessageListenerContainer messageListenerContainer(
             String rpcName,
+            String containerName,
             Queue queue,
             RpcServerHandler rpcServerHandler,
             int threadNum
     ) {
-        final SimpleMessageListenerContainer messageListenerContainer = registerBean(this.applicationContext, "MessageListenerContainer-" + rpcName, SimpleMessageListenerContainer.class, this.connectionFactory);
+        final SimpleMessageListenerContainer messageListenerContainer = registerBean(this.applicationContext, "MessageListenerContainer-" + containerName, SimpleMessageListenerContainer.class, this.connectionFactory);
         messageListenerContainer.setQueueNames(queue.getName());
         messageListenerContainer.setMessageListener(rpcServerHandler);
         messageListenerContainer.setAcknowledgeMode(AcknowledgeMode.MANUAL);
+        messageListenerContainer.setAutoStartup(false);
+        messageListenerContainer.setMissingQueuesFatal(false);
         configureConsumerThreads(messageListenerContainer, threadNum, this.applicationContext.getEnvironment());
+        this.listenerContainers.add(new ManagedContainer(rpcName, messageListenerContainer));
         return messageListenerContainer;
     }
 

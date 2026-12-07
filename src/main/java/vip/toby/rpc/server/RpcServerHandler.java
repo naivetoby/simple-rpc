@@ -101,7 +101,7 @@ public class RpcServerHandler implements ChannelAwareMessageListener, Initializi
                 log.debug("RpcServer: {}, Method: {} 已启动", this.rpcName, methodName);
             }
         }
-        log.info("{} 已启动", this.rpcName);
+        log.debug("{} 已初始化", this.rpcName);
     }
 
     @Override
